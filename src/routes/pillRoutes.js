@@ -1,12 +1,12 @@
 const express = require('express');
 const multer = require('multer');
+const sharp = require('sharp');
 const { analyzePill } = require('../services/visionService');
 const { lookupDrug } = require('../services/fdaService');
 
 const router = express.Router();
 
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 const DISCLAIMER =
   'This result is for reference only. Always confirm with a pharmacist or prescriber.';
@@ -21,7 +21,6 @@ function fileFilter(_req, file, cb) {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_FILE_SIZE },
   fileFilter,
 });
 
@@ -33,15 +32,18 @@ const uploadFields = upload.fields([
 function handleUpload(req, res, next) {
   uploadFields(req, res, (err) => {
     if (!err) return next();
-
-    if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ error: 'Image too large. Please upload an image under 10MB.' });
-    }
     if (err.status === 400) {
       return res.status(400).json({ error: err.message });
     }
     next(err);
   });
+}
+
+async function resizeImage(buffer) {
+  return sharp(buffer)
+    .resize(1500, 1500, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 85 })
+    .toBuffer();
 }
 
 router.post('/', handleUpload, async (req, res) => {
@@ -53,10 +55,15 @@ router.post('/', handleUpload, async (req, res) => {
 
     const back = req.files?.image_back?.[0] ?? null;
 
+    const [frontBuffer, backBuffer] = await Promise.all([
+      resizeImage(front.buffer),
+      back ? resizeImage(back.buffer) : Promise.resolve(null),
+    ]);
+
     const pillData = await analyzePill(
-      front.buffer,
-      front.mimetype,
-      back ? back.buffer : null
+      frontBuffer,
+      'image/jpeg',
+      backBuffer
     );
 
     // Unidentifiable pill — no imprint and no drug name
