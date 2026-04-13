@@ -121,4 +121,39 @@ router.post('/', handleUpload, async (req, res) => {
   }
 });
 
+router.post('/correct', express.json(), async (req, res) => {
+  console.log('[correct] Request received —', new Date().toISOString());
+  try {
+    const { corrected_imprint, shape, color } = req.body || {};
+    if (!corrected_imprint) {
+      return res.status(400).json({ error: 'corrected_imprint is required.' });
+    }
+
+    console.log('[correct] Input:', JSON.stringify({ corrected_imprint, shape, color }));
+
+    const fdaResult = await lookupDrug(corrected_imprint, shape, color, null, null);
+    console.log('[correct] FDA lookup response:', JSON.stringify(fdaResult, null, 2));
+
+    const response = {
+      drug_name: fdaResult?.brand_name || 'Unknown',
+      dosage: fdaResult?.active_ingredients || 'Unknown',
+      imprint: corrected_imprint,
+      shape: shape || null,
+      color: color || null,
+      confidence: fdaResult ? 'medium' : 'low',
+      disclaimer: DISCLAIMER,
+    };
+
+    if (!fdaResult) {
+      response.warning = 'No match found for this imprint. Please verify with a pharmacist.';
+    }
+
+    console.log('[correct] Sending response:', JSON.stringify(response, null, 2));
+    return res.json(response);
+  } catch (err) {
+    console.error('[correct] ERROR:', err.stack || err.message);
+    return res.status(500).json({ error: 'Failed to look up corrected imprint.', detail: err.message });
+  }
+});
+
 module.exports = router;
