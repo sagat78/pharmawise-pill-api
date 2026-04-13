@@ -47,6 +47,7 @@ async function resizeImage(buffer) {
 }
 
 router.post('/', handleUpload, async (req, res) => {
+  console.log('[identify] Request received —', new Date().toISOString());
   try {
     const front = req.files?.image_front?.[0];
     if (!front) {
@@ -54,11 +55,14 @@ router.post('/', handleUpload, async (req, res) => {
     }
 
     const back = req.files?.image_back?.[0] ?? null;
+    console.log(`[identify] Images received — front: ${front.size} bytes${back ? `, back: ${back.size} bytes` : ''}`);
 
     const [frontBuffer, backBuffer] = await Promise.all([
       resizeImage(front.buffer),
       back ? resizeImage(back.buffer) : Promise.resolve(null),
     ]);
+
+    console.log(`[identify] Images resized — front: ${frontBuffer.length} bytes${backBuffer ? `, back: ${backBuffer.length} bytes` : ''}`);
 
     const pillData = await analyzePill(
       frontBuffer,
@@ -66,8 +70,11 @@ router.post('/', handleUpload, async (req, res) => {
       backBuffer
     );
 
+    console.log('[identify] Vision response:', JSON.stringify(pillData, null, 2));
+
     // Unidentifiable pill — no imprint and no drug name
     if (!pillData.imprint && !pillData.drug_name) {
+      console.log('[identify] No imprint or drug name — returning unknown');
       return res.json({
         drug_name: 'Unknown',
         dosage: 'Unknown',
@@ -88,6 +95,8 @@ router.post('/', handleUpload, async (req, res) => {
       pillData.estimated_dosage
     );
 
+    console.log('[identify] FDA lookup response:', JSON.stringify(fdaResult, null, 2));
+
     const response = {
       drug_name: fdaResult?.brand_name || pillData.drug_name || 'Unknown',
       dosage: fdaResult?.active_ingredients || pillData.estimated_dosage || 'Unknown',
@@ -102,10 +111,12 @@ router.post('/', handleUpload, async (req, res) => {
       response.warning = 'Low confidence match. Please verify with a pharmacist.';
     }
 
+    console.log('[identify] Sending response:', JSON.stringify(response, null, 2));
     return res.json(response);
   } catch (err) {
     const detail = err.response?.data || err.message;
-    console.error('Error identifying pill:', JSON.stringify(detail, null, 2));
+    console.error('[identify] ERROR:', err.stack || err.message);
+    console.error('[identify] ERROR detail:', JSON.stringify(detail, null, 2));
     return res.status(500).json({ error: 'Failed to identify pill.', detail });
   }
 });
