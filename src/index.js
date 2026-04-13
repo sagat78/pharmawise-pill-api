@@ -1,0 +1,33 @@
+require('dotenv').config();
+const express = require('express');
+const cors = require('cors');
+const rateLimit = require('express-rate-limit');
+const pillRoutes = require('./routes/pillRoutes');
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',');
+app.use(cors({
+  origin: (origin, callback) => {
+    // allow server-to-server / curl (no origin) in dev, or whitelisted origins
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error(`CORS: origin ${origin} not allowed`));
+  },
+}));
+app.use(express.json());
+
+const limiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests. Please wait a moment and try again.' },
+});
+app.use('/api/', limiter);
+
+app.use('/api/identify', pillRoutes);
+
+app.listen(PORT, () => {
+  console.log(`PharmaWise API running on http://localhost:${PORT}`);
+});
