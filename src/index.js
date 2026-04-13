@@ -8,13 +8,17 @@ const app = express();
 const PORT = process.env.PORT || 3001;
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173').split(',');
-app.use(cors({
+const corsOptions = {
   origin: (origin, callback) => {
     // allow server-to-server / curl (no origin) in dev, or whitelisted origins
     if (!origin || ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
     callback(new Error(`CORS: origin ${origin} not allowed`));
   },
-}));
+  methods: ['GET', 'POST', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions)); // handle preflight for all routes
 app.use(express.json());
 
 const limiter = rateLimit({
