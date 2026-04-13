@@ -30,6 +30,15 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    anthropic_key_set: !!process.env.ANTHROPIC_API_KEY,
+    allowed_origins: process.env.ALLOWED_ORIGINS || '(not set)',
+    node_env: process.env.NODE_ENV || '(not set)',
+  });
+});
+
 app.use('/api/identify', pillRoutes);
 
 app.listen(PORT, () => {
